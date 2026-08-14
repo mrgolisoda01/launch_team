@@ -343,6 +343,11 @@ function syncBadge(state,msg){
 // Views that are data-entry forms: a background refresh must NEVER redraw
 // these, or half-typed input gets wiped. They save explicitly on a button.
 const FORM_VIEWS={frForm:1,empForm:1,survey:1,upload:1,plan:1};
+// Views the background cloud refresh must NOT tear down and rebuild while
+// you're on them. The map holds live state (your zoom/pan, the "My location"
+// GPS dot from watchPosition) that a rebuild would destroy — so we let the
+// refresh pull fresh data but skip re-rendering these.
+const NO_RERENDER_VIEWS={map:1};
 function userIsBusy(){
   // True if the person is actively typing, or sitting on an unsaved form,
   // or a menu/overlay is open — in any of these cases, don't yank the DOM.
@@ -376,7 +381,7 @@ async function cloudLoad(opts){opts=opts||{};
         applySnapshot(data);
         cloudRev=rev;
         saveLocal();
-        if(opts.rerender && S.user && S.view && !FORM_VIEWS[S.view]){ try{nav();V[S.view]();tabbar();}catch(e){} }
+        if(opts.rerender && S.user && S.view && !FORM_VIEWS[S.view] && !NO_RERENDER_VIEWS[S.view]){ try{nav();V[S.view]();tabbar();}catch(e){} }
       }else if(!Object.keys(data).length && cloudReady===false){
         // First-ever run against an empty cloud row: push our local up.
         cloudPush(true);
