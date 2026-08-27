@@ -549,7 +549,7 @@ V.frs=function(){
     const pct=outs.length?Math.round(by/outs.length*100):0;
     const stage=outs.length===0?'<span class="pill">Setup</span>':(ordTaken(outs)>0?'<span class="pill g">Launched</span>':'<span class="pill y">Survey stage</span>');
     return `<div class="rcard" data-id="${f.id}">
-     <div class="rtop"><b>${esc(f.city)}</b>${stage}</div>
+     <div class="rtop"><b>${esc(f.city)}</b>${stage}<div class="grow"></div><button class="bt ghost sm frdel" data-del="${f.id}" title="Delete this franchisee">Delete</button></div>
      <div style="font-family:var(--mono);font-size:11px;color:var(--dim);margin-top:3px">${esc(f.name)} · ${esc(f.state)}</div>
      <div class="progress" style="margin-top:10px"><i style="width:${pct}%"></i></div>
      <div class="rhint">${outs.length?pct+'% converted · '+sv+'/'+outs.length+' surveyed · '+routesOf(f.id).length+' routes':'no route file uploaded yet'}</div>
@@ -559,8 +559,37 @@ V.frs=function(){
    ${cards||'<div class="card">No franchisees yet — create the first one.</div>'}`;
   $('#add').onclick=()=>go('frForm');
   $('#wipe').onclick=()=>{if(confirm('Delete EVERYTHING — franchisees, outlets, orders, chat? This cannot be undone.')&&confirm('Really sure? All data will be wiped.'))resetDB();};
+  // Delete a single franchisee (and everything under it). Stop the click from
+  // also triggering the card's open-dashboard handler.
+  document.querySelectorAll('.frdel').forEach(btn=>btn.onclick=ev=>{
+    ev.stopPropagation();
+    const id=+btn.dataset.del;
+    const f=DB.franchisees.find(x=>x.id===id);if(!f)return;
+    const outs=outletsOf(id).length, rts=routesOf(id).length;
+    if(!confirm('Delete franchisee "'+f.city+' — '+f.name+'"?\n\nThis also removes its '+rts+' route(s), '+outs+' outlet(s), all its orders, follow-ups and chat. This cannot be undone.'))return;
+    delFr(id);
+    toast('Franchisee "'+f.city+'" deleted.');
+    if(S.fid===id)S.fid=DB.franchisees[0]?DB.franchisees[0].id:null;
+    go('frs');
+  });
   document.querySelectorAll('.rcard').forEach(t=>t.onclick=()=>{S.fid=+t.dataset.id;go('dash');});
 };
+
+/* Remove a franchisee and every record tied to it, then save to cloud. */
+function delFr(id){
+  const delRids=DB.routes.filter(r=>r.fid===id).map(r=>r.id); // routes being removed
+  DB.outlets=DB.outlets.filter(o=>o.fid!==id);
+  DB.routes=DB.routes.filter(r=>r.fid!==id);
+  DB.fups=DB.fups.filter(fp=>fp.fid!==id);
+  if(DB.chat)delete DB.chat[id];
+  if(DB.plans)DB.plans=DB.plans.filter(p=>p.fid!==id);
+  // Detach this franchisee from any employee it was assigned to.
+  DB.employees.forEach(e=>{if(Array.isArray(e.fids))e.fids=e.fids.filter(x=>x!==id);});
+  // Drop the deleted routes from every employee's route-assignment list.
+  if(DB.assign)DB.assign.forEach(a=>{if(Array.isArray(a.rids))a.rids=a.rids.filter(rid=>!delRids.includes(rid));});
+  DB.franchisees=DB.franchisees.filter(f=>f.id!==id);
+  saveDB();
+}
 
 /* ---------- FRANCHISEE FORM ---------- */
 V.frForm=function(){
